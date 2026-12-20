@@ -54,7 +54,7 @@ export const DOC_SECTIONS = [
   {
     slug: 'changelog',
     title: 'Changelog',
-    description: 'Phase II scope delivered in the repository and known gaps.',
+    description: 'Phase II scope delivered in the repository.',
   },
 ];
 

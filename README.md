@@ -84,14 +84,6 @@ End-to-end usage (register → encrypt → decrypt) is documented in the app und
 
 ---
 
-## Future work (not in this submission)
-
-- Envelope sharing to another user's public key  
-- Object storage or GridFS for payloads beyond MongoDB document limits  
-- Fixed-block padding after compression (length-leakage teaching note in PROJECT.md)
-
----
-
 ## Prerequisites
 
 - Node 24+

@@ -1030,15 +1030,6 @@ export const DOC_SECTION_CONTENT = {
           'Application security: X-MixEncryption-Client CSRF header, Zod and safeText validation, ObjectId route checks, CSP on static deploy',
         ],
       },
-      { type: 'heading', level: 3, text: 'Not implemented' },
-      {
-        type: 'list',
-        items: [
-          'Fixed-block padding after compression to reduce length leakage (teaching note in PROJECT.md)',
-          'Sharing envelopes encrypted to another user public key',
-          'Object storage for payloads larger than MongoDB document size',
-        ],
-      },
     ],
   },
 };
