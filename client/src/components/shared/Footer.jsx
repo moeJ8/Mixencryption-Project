@@ -1,4 +1,5 @@
 import { Github } from 'lucide-react';
+import { PAGE_SHELL_CLASS } from '../layout/pageShell';
 
 const GITHUB_REPO = 'https://github.com/moeJ8/Mixencryption-Project';
 const USKUDAR_UNIVERSITY_URL = 'https://uskudar.edu.tr/en';
@@ -8,7 +9,9 @@ export default function Footer() {
 
   return (
     <footer className="mt-auto border-t border-border bg-footer">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-3 py-4 sm:px-4 md:flex-row md:items-center md:justify-between md:gap-6">
+      <div
+        className={`${PAGE_SHELL_CLASS} flex flex-col gap-4 px-3 py-4 sm:px-4 md:flex-row md:items-center md:justify-between md:gap-6`}
+      >
         <p className="text-sm font-semibold text-foreground">MixEncryption</p>
 
         <div className="flex items-center gap-2.5 md:max-w-md">

@@ -12,6 +12,7 @@ import {
 } from "../../hooks/useAnimatedOpen";
 import { useAuth } from "../../context/AuthContext";
 import ApiStatusIndicator from "./ApiStatusIndicator";
+import { PAGE_SHELL_CLASS } from "../layout/pageShell";
 
 function linkClassName(onNavigate, extra = "") {
   return ({ isActive }) => {
@@ -211,7 +212,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-header/95 backdrop-blur-sm supports-[padding:max(0px)]:pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
+      <div className={`${PAGE_SHELL_CLASS} flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4`}>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Link
             to="/"

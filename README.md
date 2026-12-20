@@ -2,99 +2,104 @@
 
 **Introduction to Cryptography (CYS533), Üsküdar University, Institute of Science**
 
-Full-stack web app that encrypts user data in the browser and stores only ciphertext on the server. The design follows the Phase I report: standard hybrid encryption (AES-256-GCM + RSA-2048-OAEP), not a new cipher.
+Phase II prototype: a full-stack web application that encrypts user payloads in the browser and stores only ciphertext on the server. Cryptography follows the Phase I report (hybrid AES-256-GCM + RSA-2048-OAEP). ChaCha20-Poly1305 is available as an alternate vault pipeline when the browser supports it.
 
-Detailed specification, threat model, API targets, and week-by-week plan: [PROJECT.md](./PROJECT.md). ERD figure: [docs/erd-mixencryption.svg](./docs/erd-mixencryption.svg).
+Specification, threat model, metrics, and report notes: [PROJECT.md](./PROJECT.md). Entity-relationship diagram: [docs/erd-mixencryption.svg](./docs/erd-mixencryption.svg).
 
-**Stack:** React (Vite), Express, MongoDB Atlas. Node **24.x** (`engines` in each `package.json`).
+**Stack:** React (Vite), Express, MongoDB Atlas, Node **24.x** (`engines` in each `package.json`).
 
 **Repository:** https://github.com/moeJ8/Mixencryption-Project
 
 ---
 
-## What the project is for
+## Problem
 
-HTTPS protects data on the wire. After TLS terminates, a typical API still handles plaintext and often stores it in MongoDB. A database leak, compromised server, or privileged operator can then read user content.
+HTTPS protects data in transit. After TLS terminates, a conventional API still receives and stores plaintext. A database export, compromised host, or curious operator can read that content.
 
-MixEncryption keeps **payload plaintext and RSA private keys off the server**. Express handles identity (JWT in an HttpOnly cookie, roles `user` and `admin`) and stores **envelopes** only. Encrypt and decrypt run in the browser with the Web Crypto API before or after REST calls.
+MixEncryption separates **identity** (server) from **payload confidentiality** (client). Express issues sessions (JWT in an HttpOnly cookie, roles `user` and `admin`) and persists **envelopes** only. Hybrid encrypt and decrypt run in the browser via the Web Crypto API; the API never implements `/decrypt`.
 
-| Concern | Where it is enforced |
-|--------|----------------------|
-| Who is logged in, admin vs user | Server (JWT, RBAC) |
-| Plaintext, AES session keys, unlocked RSA private key | Client only |
+| Concern | Enforced on |
+|--------|-------------|
+| Authentication, RBAC, envelope storage | Server |
+| Plaintext, AES session keys, unlocked RSA private key | Browser |
 
-Admin can list users and read audit events. Admin is **not** a decrypt oracle for other users' vault data.
+Administrators can manage accounts and read audit logs. They cannot decrypt another user's vault data.
 
 ---
 
-## Hybrid pipeline
+## Web hardening
 
-Each payload gets a fresh AES-256-GCM key and IV. The AES key is wrapped with the owner's RSA-2048-OAEP public key. MongoDB stores the envelope (ciphertext, IV, auth tag, wrapped key, metadata). Optional DEFLATE runs before encryption.
+Envelope encryption addresses server-side confidentiality. Standard controls still apply for XSS, CSRF, and injection ([PROJECT.md](./PROJECT.md) §4.1, in-app docs at `/docs` → Threat model).
+
+| Topic | Approach |
+|-------|----------|
+| CSRF | HttpOnly cookie session; mutating `/api` requests require header `X-MixEncryption-Client: 1` from this client |
+| XSS | React text rendering; CSP on static deploy (`client/vercel.json`); `helmet` on the API |
+| Injection | Zod request validation, safe vault metadata, ObjectId checks on `:id` routes |
+| Auth | bcrypt passwords, generic login errors; rate limits on auth and sensitive account actions (not on vault saves) |
+
+---
+
+## Cryptographic pipeline
+
+Each payload uses a new AES key and IV. The AES key is wrapped with the owner's RSA-2048-OAEP public key. MongoDB stores ciphertext, IV, authentication tag, wrapped key, and metadata. Optional raw DEFLATE may run before AEAD when enabled in Workspace.
 
 ```text
 Plaintext
-  → optional deflate
-  → AES-256-GCM (ephemeral key, 96-bit IV, 128-bit tag)
-  → RSA-OAEP-2048 wrap(session key with user's public key)
-  → envelope stored in MongoDB
+  → optional DEFLATE
+  → AES-256-GCM or ChaCha20-Poly1305 (ephemeral key, 96-bit IV, 128-bit tag)
+  → RSA-OAEP-2048 wrap (session key)
+  → envelope in MongoDB
 
-Decrypt (browser only, after password unwraps the private key):
-  envelope → RSA unwrap → AES-GCM verify/decrypt → inflate → plaintext
+Decrypt (browser, after password unwrap of the private key):
+  envelope → RSA unwrap → AEAD verify/decrypt → optional inflate → plaintext
 ```
 
-Tampering with ciphertext, IV, or tag must fail GCM verification. The UI shows a generic decryption failure (no oracle-style error detail).
+GCM or Poly1305 verification must fail on tampered ciphertext. The UI reports a single generic decryption error.
 
-**Algorithms (locked for implementation):** AES-256-GCM (FIPS 197, NIST SP 800-38D), RSA-2048-OAEP with SHA-256 (RFC 8017), PBKDF2 for password-wrapped private keys, bcrypt for login passwords. PKCS #1 v1.5 encryption is not used.
+**Algorithms:** AES-256-GCM (NIST SP 800-38D), RSA-2048-OAEP with SHA-256 (RFC 8017), PBKDF2 for password-wrapped private keys, bcrypt for login passwords. PKCS #1 v1.5 encryption is not used for key transport.
 
-**Out of scope for this prototype:** new cryptanalysis, multi-user key sharing, forward secrecy (HPKE/ECDH), searchable encryption, claiming the app replaces TLS or stops all OWASP issues by itself.
-
----
-
-## Application features (target)
-
-| Area | Purpose |
-|------|---------|
-| Auth | Register, login, logout, optional Google OAuth, profile and avatars; email verification and password reset |
-| Keys | Generate RSA pair in browser; store public key and wrapped private key on server; unlock on login |
-| Workspace | Encrypt text or files; upload envelope to API |
-| Vault | List and decrypt own payloads only |
-| Benchmarks | Latency, size overhead, throughput on fixed sizes (hybrid pipeline) |
-| Crypto lab | Public symmetric primitive comparison; not used for vault |
-| Documentation | In-app guide and API reference at `/docs` |
-| Admin | User directory, profiles, audit log; no access to others' plaintext or vault decrypt |
-
-**MongoDB collections:** `Users`, `AuditLogs`. `Payloads` (envelopes) is defined in the spec and not in the database yet.
+**Explicitly out of scope:** custom ciphers, multi-user sharing, forward secrecy (HPKE/ECDH), searchable encryption, replacing TLS, or claiming AES alone mitigates all OWASP classes.
 
 ---
 
-## Implementation status (this repo)
+## Features
 
-| Shipped | Not yet |
-|---------|---------|
-| React UI, themes, routing, landing, toasts | RSA key ceremony, `POST/GET /api/keys` |
-| Email/password auth, HttpOnly JWT, bcrypt, RBAC | Payload model and `/api/payloads` |
-| Email verify, resend, forgot/reset password | Web Crypto hybrid pipeline in the client |
-| Optional Google OAuth when `GOOGLE_*` env is set | Workspace and Vault encrypt/decrypt |
-| Profile, activity log, Cloudinary avatars when configured | Benchmarks and Crypto lab (live runs) |
-| Admin: users, edit/delete, user profiles, avatar admin, audit | GCM tamper demo, envelope storage |
-| `/docs` sections (architecture, auth, API, deployment, etc.) | `requireEmailVerified` on crypto routes |
+| Module | Behaviour |
+|--------|-----------|
+| Auth | Register, login, logout; optional Google OAuth; email verification and password reset |
+| Keys | RSA-2048 generated in the browser; public key and password-wrapped private blob on the server |
+| Workspace | Encrypt text or files (bulk queue, optional DEFLATE); `POST /api/payloads` |
+| Vault | List, decrypt, preview, download, and delete own envelopes; tamper demonstration |
+| Benchmarks | Hybrid pipeline timing on a size ladder or on vault envelopes (local only) |
+| Crypto lab | Symmetric primitive comparison (not used for vault ciphers) |
+| Documentation | User guide, API summary, threat model (`/docs`) |
+| Admin | User directory, profile editing, global audit log |
 
-Sign-in works before email verification. Encryption-related API routes will require a verified inbox when they are added.
+**Collections:** `Users`, `Payloads`, `AuditLogs`.
 
-User-facing detail is in the app under **Documentation** (`/docs`). Spec and report material stays in [PROJECT.md](./PROJECT.md).
+Sign-in is allowed before email verification. Keys, payloads, Workspace, and Vault require a verified address and an account password (including Google users, set via the crypto gate when required).
+
+End-to-end usage (register → encrypt → decrypt) is documented in the app under **Documentation → User guide → Application flow** (`/docs/user-guide`).
+
+---
+
+## Future work (not in this submission)
+
+- Envelope sharing to another user's public key  
+- Object storage or GridFS for payloads beyond MongoDB document limits  
+- Fixed-block padding after compression (length-leakage teaching note in PROJECT.md)
 
 ---
 
 ## Prerequisites
 
 - Node 24+
-- MongoDB reachable from the API (local or Atlas URI in `server/.env`)
-- SMTP in `server/.env` for real verification and reset mail, or leave unset and use links from the API log in development (see `server/.env.example`)
-- Optional: `GOOGLE_*` for OAuth, `CLOUDINARY_*` for profile photos
+- MongoDB reachable from the API (`MONGO_URI` in `server/.env`)
+- SMTP for production mail, or unset in development (links logged by the API; see `server/.env.example`)
+- Optional: `GOOGLE_*`, `CLOUDINARY_*`
 
 ## Run locally
-
-Install dependencies once in `server` and `client`, then run both dev servers (two terminals).
 
 ```bash
 cd server
@@ -109,46 +114,31 @@ npm install
 npm run dev
 ```
 
-From the repo root: `npm run dev:server` and `npm run dev:client`.
+From the repository root: `npm run dev:server` and `npm run dev:client`.
 
 | | URL |
 |---|-----|
 | UI | http://localhost:5173 |
 | API health | http://localhost:5000/api/health |
 
-In development, the UI can call `/api/*` on port 5173; Vite proxies those requests to Express on port 5000.
+Development: the UI calls `/api/*` on port 5173; Vite proxies to Express on port 5000.
 
 ## Production layout
 
 | Component | Host | Notes |
 |-----------|------|--------|
-| Client | Vercel | Root directory `client`, build `npm run build`, output `dist`. Set `VITE_API_URL` to your Render API origin (no trailing slash). |
-| API | Render | Docker image from `./Dockerfile` (see [render.yaml](./render.yaml)). Render builds the image; local Docker is optional. |
+| Client | Vercel | Root `client`, `npm run build`, output `dist`. Set `VITE_API_URL` to the API origin (no trailing slash). |
+| API | Render | Docker from `./Dockerfile` ([render.yaml](./render.yaml)). |
 | Database | MongoDB Atlas | `MONGO_URI` on Render |
 
-**Render environment variables** (dashboard, not in git):
+**Render (API):** `MONGO_URI`, `JWT_SECRET`, `CORS_ORIGINS` (Vercel URL(s)), `CLIENT_APP_URL`, `NODE_ENV=production`, SMTP vars from `server/.env.example`, optional `GOOGLE_*`, `CLOUDINARY_*`, `GOOGLE_CALLBACK_URL` (defaults to `RENDER_EXTERNAL_URL` + `/api/auth/google/callback`).
 
-- `MONGO_URI`
-- `JWT_SECRET`
-- `CORS_ORIGINS` (Vercel production URL; add preview URLs comma-separated if you test previews)
-- `CLIENT_APP_URL` (same as primary Vercel URL, for email links and OAuth redirects after login)
-- `NODE_ENV=production` (also in `render.yaml`)
-- SMTP variables for production mail (see `server/.env.example`)
-- Optional: `GOOGLE_*`, `CLOUDINARY_*` (same names as in `server/.env.example`)
-- `GOOGLE_CALLBACK_URL` optional on Render: defaults to `RENDER_EXTERNAL_URL` + `/api/auth/google/callback`
-- `PORT` (set by Render)
+**Vercel (client):** root `client`, `VITE_API_URL`, `VITE_APP_URL` (canonical / Open Graph), `client/vercel.json` for SPA rewrites and security headers.
 
-**Vercel (client):**
+**Google OAuth:** authorized redirect URI must be the API callback on Render, not the Vercel host.
 
-- Root directory `client`
-- `VITE_API_URL` = Render service URL (no trailing slash)
-- `VITE_APP_URL` = Vercel site URL (no trailing slash, for Open Graph and canonical links)
-- `client/vercel.json` rewrites SPA routes to `index.html`
-
-**Google Cloud Console:** authorized redirect URI must match the callback URL above (Render API host, not Vercel).
-
-Connect the GitHub repo on Render via Blueprint (`render.yaml`) or a Web Service with Docker, Dockerfile `./Dockerfile`, context `.`.
+Connect GitHub on Render via Blueprint (`render.yaml`) or a Web Service with Dockerfile `./Dockerfile`, context `.`.
 
 ---
 
-For citations, metrics formulas, UI screenshot checklist, and report-ready sentences, use [PROJECT.md](./PROJECT.md).
+Report citations, benchmark formulas, and screenshot checklist: [PROJECT.md](./PROJECT.md).

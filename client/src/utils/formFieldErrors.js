@@ -8,8 +8,11 @@ export function mapAuthFieldErrors(message) {
 
   const lower = message.toLowerCase();
 
+  if (lower.includes('current password')) {
+    return { formError: '', fieldErrors: { currentPassword: message } };
+  }
   if (lower.includes('password')) {
-    return { formError: '', fieldErrors: { password: message } };
+    return { formError: '', fieldErrors: { newPassword: message, password: message } };
   }
   if (lower.includes('username')) {
     return { formError: '', fieldErrors: { username: message } };

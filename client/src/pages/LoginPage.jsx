@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
 import FieldGroup from '../components/common/FieldGroup';
 import GoogleSignInButton from '../components/auth/GoogleSignInButton';
 import { useAuth } from '../context/AuthContext';
+import { useCryptoSession } from '../context/CryptoSessionContext';
 import { resendVerificationEmail } from '../services/authService';
 import { toastAlert, toastError, toastSuccess } from '../theme/toast';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
+  const { unlockWithPassword } = useCryptoSession();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -24,8 +27,19 @@ export default function LoginPage() {
     setNeedsVerification(false);
     setSubmitting(true);
     try {
-      await login({ identifier, password });
-      navigate('/', { replace: true });
+      const loggedIn = await login({ identifier, password });
+      const canUnlockCrypto =
+        loggedIn?.isEmailVerified &&
+        (loggedIn.hasAccountPassword || loggedIn.authProvider === 'local');
+      if (canUnlockCrypto) {
+        const { ok, keysCreated } = await unlockWithPassword(password, loggedIn);
+        if (!ok) {
+          toastAlert('Signed in, but encryption keys could not be unlocked.');
+        } else if (keysCreated) {
+          toastSuccess('Encryption keys registered for your account.');
+        }
+      }
+      navigate(location.state?.from ?? '/', { replace: true });
     } catch (err) {
       const code = err.response?.data?.code;
       const message = err.response?.data?.message || 'Sign in failed. Try again.';

@@ -18,6 +18,7 @@ export const api = axios.create({
   withCredentials: true,
   headers: {
     Accept: 'application/json',
+    'X-MixEncryption-Client': '1',
   },
 });
 

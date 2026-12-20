@@ -14,7 +14,7 @@ export const navChromeButtonClass =
   "inline-flex h-9 items-center justify-center rounded-lg border border-border bg-input text-foreground transition-all duration-200 ease-out hover:border-primary/50 hover:bg-surface hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-header";
 
 export const navMenuItemClass =
-  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors duration-200 hover:bg-surface hover:text-accent";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors duration-200 hover:bg-surface hover:text-accent";
 
 /** Mobile drawer: fixed rows, left accent border on active (touch only). */
 export function mobileNavLinkClass({ isActive }) {

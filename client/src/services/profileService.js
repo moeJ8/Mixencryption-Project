@@ -29,3 +29,26 @@ export async function removeProfileAvatar() {
   const { data } = await api.delete('/api/users/me/avatar');
   return data;
 }
+
+export async function fetchMyVaultSummary() {
+  const { data } = await api.get('/api/users/me/vault-summary');
+  return data;
+}
+
+/** @param {{ name: string, username: string, email: string }} payload */
+export async function updateMyProfile(payload) {
+  const { data } = await api.patch('/api/users/me', payload);
+  return data;
+}
+
+/** @param {{ currentPassword: string, newPassword: string, confirmPassword: string }} payload */
+export async function changeAccountPassword(payload) {
+  const { data } = await api.post('/api/users/me/change-password', payload);
+  return data;
+}
+
+/** @param {{ password: string, confirmPassword: string }} payload */
+export async function setAccountPassword(payload) {
+  const { data } = await api.post('/api/users/me/account-password', payload);
+  return data;
+}

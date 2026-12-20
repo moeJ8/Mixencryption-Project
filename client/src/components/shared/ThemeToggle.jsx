@@ -1,9 +1,10 @@
 import { Check, ChevronDown, Moon, Palette, Sun } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import Button from "../common/Button";
 import { listPresets, resolveActivePreset } from "../../theme/index.js";
-import { selectThemeState, selectThemePreset } from "../../redux/themeSlice.js";
+import { selectThemeState } from "../../redux/themeSlice.js";
+import { useThemeTransition } from "../../context/ThemeTransitionContext.jsx";
 import { useAnimatedOpen } from "../../hooks/useAnimatedOpen";
 import AnimatedDropdown from "./AnimatedDropdown";
 import { headerFlyoutPanelClass } from "./navStyles";
@@ -52,13 +53,14 @@ function PresetOption({ preset, selected, onSelect }) {
 }
 
 export default function ThemeToggle() {
-  const dispatch = useDispatch();
+  const { playThemeTransition } = useThemeTransition();
   const theme = useSelector(selectThemeState);
   const { darkMode } = theme;
   const activePreset = resolveActivePreset(theme);
   const menuId = useId();
   const presetListId = `${menuId}-presets`;
   const rootRef = useRef(null);
+  const triggerRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [panelTab, setPanelTab] = useState(darkMode ? "dark" : "light");
   const flyout = useAnimatedOpen(open);
@@ -105,8 +107,20 @@ export default function ThemeToggle() {
     return activeTabMatchesMode && activePreset?.id === presetId;
   }
 
+  function themeRevealOrigin() {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) {
+      return { x: window.innerWidth / 2, y: 48 };
+    }
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    };
+  }
+
   function handleSelect(presetId) {
-    dispatch(selectThemePreset({ mode: panelTab, presetId }));
+    const { x, y } = themeRevealOrigin();
+    playThemeTransition({ mode: panelTab, presetId, x, y });
     setOpen(false);
   }
 
@@ -116,6 +130,7 @@ export default function ThemeToggle() {
       className={`relative shrink-0 ${open || flyout.shouldRender ? "z-60" : ""}`}
     >
       <Button
+        ref={triggerRef}
         type="button"
         variant="chrome"
         size="md"

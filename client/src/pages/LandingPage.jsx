@@ -42,7 +42,7 @@ export default function LandingPage() {
     <>
       <PageHeader
         title="Application-layer hybrid encryption"
-        description="MixEncryption combines AES-256-GCM payload protection with RSA key wrapping. Auth is live; workspace, vault, and benchmarks are upcoming features."
+        description="MixEncryption combines AES-256-GCM (or ChaCha20-Poly1305) with RSA-OAEP key wrapping in your browser. Encrypt in Workspace, store envelopes on the server, and decrypt only in Vault on your device."
       />
 
       {isAuthenticated ? (
@@ -88,7 +88,7 @@ export default function LandingPage() {
               ) : healthError ? (
                 <span className="text-danger">{healthError}</span>
               ) : (
-                <span className="text-emerald-400">
+                <span className="text-success">
                   {health?.service ?? 'mixencryption-api'} is reachable.
                 </span>
               )}
@@ -98,12 +98,12 @@ export default function LandingPage() {
       ) : null}
 
       <div className="grid gap-6 md:grid-cols-2">
-        <Card title="Pipeline (upcoming feature)">
+        <Card title="Hybrid pipeline">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-            <li>Optional deflate compression in the browser</li>
-            <li>AES-256-GCM with an ephemeral session key</li>
-            <li>RSA-OAEP wrap of the session key</li>
-            <li>Envelope stored in MongoDB</li>
+            <li>Optional raw DEFLATE in the browser (compress-then-encrypt)</li>
+            <li>AEAD with an ephemeral session key (AES-GCM or ChaCha20-Poly1305)</li>
+            <li>RSA-OAEP wrap of the session key with your public key</li>
+            <li>Envelope Ω saved to MongoDB; plaintext never sent to the API</li>
           </ol>
         </Card>
         <Card title="Get started">

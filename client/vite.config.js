@@ -72,6 +72,9 @@ export default defineConfig(({ mode }) => {
 
   return {
   plugins: [react(), tailwindcss(), siteMetaHtmlPlugin(mode)],
+  optimizeDeps: {
+    include: ['chart.js', 'react-chartjs-2'],
+  },
   server: {
     port: 5173,
     proxy: {

@@ -13,13 +13,15 @@ function DocHeading({ level, text }) {
   return <Tag className={className}>{text}</Tag>;
 }
 
-function DocList({ items }) {
+function DocList({ items, ordered = false }) {
+  const Tag = ordered ? 'ol' : 'ul';
+  const listClass = ordered ? 'list-decimal' : 'list-disc';
   return (
-    <ul className="list-disc space-y-1.5 pl-6 text-sm text-muted-foreground">
+    <Tag className={`${listClass} space-y-1.5 pl-6 text-sm text-muted-foreground`}>
       {items.map((item) => (
         <li key={item}>{item}</li>
       ))}
-    </ul>
+    </Tag>
   );
 }
 
@@ -81,7 +83,7 @@ function renderBlock(block, index) {
     case 'heading':
       return <DocHeading key={index} level={block.level ?? 3} text={block.text} />;
     case 'list':
-      return <DocList key={index} items={block.items} />;
+      return <DocList key={index} items={block.items} ordered={block.ordered === true} />;
     case 'code':
       return <DocCode key={index} text={block.text} />;
     case 'table':

@@ -55,6 +55,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     role: this.role,
     isEmailVerified: this.isEmailVerified,
     hasCryptoKeys: Boolean(this.publicKeyPem),
+    hasAccountPassword: Boolean(this.passwordHash),
     profileImageUrl: this.profileImageUrl || null,
     createdAt: this.createdAt,
   };

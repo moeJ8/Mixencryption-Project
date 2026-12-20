@@ -4,12 +4,17 @@ export const DOC_SECTIONS = [
   {
     slug: 'overview',
     title: 'Overview',
-    description: 'What MixEncryption is and how the pieces fit together.',
+    description: 'Purpose, capabilities, and pointer to the user flow in User guide.',
+  },
+  {
+    slug: 'user-guide',
+    title: 'User guide',
+    description: 'Application flow, Workspace, Vault, Benchmarks, lab, and admin.',
   },
   {
     slug: 'architecture',
     title: 'Architecture',
-    description: 'Browser, API, database, and data flow.',
+    description: 'Browser, API, database, data flow, and production topology (Docker on Render).',
   },
   {
     slug: 'cryptography',
@@ -19,17 +24,17 @@ export const DOC_SECTIONS = [
   {
     slug: 'authentication',
     title: 'Authentication',
-    description: 'Auth flow, verification tokens, guest access, session security, and roles.',
+    description: 'Sessions, CSRF header, verification tokens, guest access, and roles.',
   },
   {
-    slug: 'user-guide',
-    title: 'User guide',
-    description: 'Profile, Workspace, Vault, Benchmarks, and admin tools.',
+    slug: 'pages',
+    title: 'Pages',
+    description: 'Every app route: URL, access level, and what the screen does.',
   },
   {
     slug: 'api',
     title: 'API reference',
-    description: 'HTTP routes for auth, profile, admin, and encryption.',
+    description: 'HTTP routes, X-MixEncryption-Client header, validation, and errors.',
   },
   {
     slug: 'deployment',
@@ -39,17 +44,17 @@ export const DOC_SECTIONS = [
   {
     slug: 'evaluation',
     title: 'Evaluation',
-    description: 'Benchmarks, Crypto lab, and integrity checks.',
+    description: 'Hybrid Benchmarks metrics, charts, Crypto lab, integrity demo.',
   },
   {
     slug: 'threat-model',
     title: 'Threat model',
-    description: 'Trust boundaries and known limits.',
+    description: 'Trust boundaries, XSS/CSRF/injection controls, and limits.',
   },
   {
     slug: 'changelog',
     title: 'Changelog',
-    description: 'Recent updates and what is next.',
+    description: 'Phase II scope delivered in the repository and known gaps.',
   },
 ];
 

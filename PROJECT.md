@@ -3,9 +3,35 @@
 **Course:** Introduction to Cryptography (CYS533/1) — Üsküdar University, Institute of Science  
 **Project title:** MixEncryption: A Full-Stack Hybrid Cryptographic Framework  
 **Stack:** MERN (MongoDB Atlas, Express.js, React.js v18+, Node.js)  
-**Horizon:** 4 weeks (Phase I UI + auth now; cryptographic engine and benchmarks after)
+**Horizon:** Phase I (UI + auth + deploy) and **Phase II core** (keys, payloads API, Workspace, Vault, Crypto lab, Benchmarks hybrid charts, optional DEFLATE in Workspace) are **shipped** in this repo.
 
 This document is the working specification. It restates the idea from the Phase I report, locks the algorithms and standards (the “laws”) cited in that report, and records the implementation decisions needed to build the prototype without contradicting the threat model.
+
+For a short **what is live vs pending** table, see [README.md](./README.md) (Implementation status). User-facing copy lives in the app under `/docs`.
+
+---
+
+## 0. Repository snapshot and Phase II entry point
+
+### Phase I (done in repo)
+
+- React client: layouts, themes, admin, profile, `/docs` content, production deploy (Render + Vercel).
+- Express: auth (JWT cookie, bcrypt, RBAC), optional Google OAuth, audit, admin, profile/avatars.
+- MongoDB: `Users`, `AuditLogs`.
+
+### Phase II core (done in repo)
+
+1. **Server:** `Payload` model with `pipeline`, unique `(ownerId, metadata.fileName)`; `POST/GET/DELETE /api/payloads`; `POST/GET /api/keys`; `ownerId` checks; client audit events; JSON body limit **52 MiB** for large envelopes; plaintext cap **12 MiB** (MongoDB 16 MiB BSON document limit).
+2. **Client crypto:** `client/src/utils/crypto/` — PBKDF2 wrap, RSA-OAEP, AES-256-GCM + AAD, ChaCha20-Poly1305 + RSA (second vault pipeline), envelope \(\Omega\).
+3. **Key ceremony:** unlock on login, wipe on logout; `CryptoAccessGate` for verified email + account password.
+4. **Workspace:** text notes or file upload (drag-and-drop, category filters, allowed-formats modal); dual pipeline picker; duplicate file-name blocked client + server (**409**).
+5. **Vault:** table with `#` and type; multi-select **bulk decrypt** (progress modal, results grid, per-file download) and **bulk delete** (type-to-confirm, progress modal); previews for text/code, image, video, audio; documents download-only; bit-flip tamper demo.
+6. **Crypto lab:** live benchmarks, saved message runs, multi-compare, Chart.js; reference rows where Web Crypto lacks a primitive. Lab is **public**; vault uses hybrid pipelines only (not lab cipher picker).
+7. **Still optional:** report deliverables outside git; length-leakage padding for compressed payloads (see Phase I notes).
+
+### Course breadth vs vault (CYS533)
+
+Prof. requirement: modes of operation, DES family, and algorithms such as RC5, RC6, ChaCha — **implement as many as practical**. In MixEncryption that means **Crypto lab + Phase II report**, not changing the vault cipher (see §10.1 and §3.8).
 
 ---
 
@@ -53,8 +79,7 @@ Do not market this as a full NIST Zero Trust Architecture. Phase I cites NIST SP
 - New cryptanalysis or security proofs
 - Sharing a payload with another user’s public key (Phase 3)
 - Forward secrecy (RSA wrapping is not PFS; that would need ephemeral ECDH / HPKE)
-- Google OAuth, Nodemailer, forgot-password (v1)
-- Searchable encryption over ciphertext
+- Searchable encryption over ciphertext (sharing is a backlog item in README)
 - Claiming AES “solves” CSRF, NoSQL injection, or MitM by itself
 
 ---
@@ -182,7 +207,7 @@ Throughput in MB/s on three bands from Phase I §3.7:
 |---|---|
 | **NIST SP 800-207 — Zero Trust Architecture** | Do not assume the network or the server is safe. Protect payloads at the application layer so a compromised transport or DB dump is not enough. |
 | **RFC 9180 — Hybrid Public Key Encryption (HPKE)** | Design *principle*: KEM (RSA-OAEP wrap) + KDF/AEAD (AES-GCM). This prototype is a pedagogical envelope, not a byte-for-byte HPKE library. |
-| **OWASP Application Security** | Helmet, rate limiting, input validation, generic errors, HttpOnly cookies, parameterized Mongoose queries. |
+| **OWASP Application Security** | Helmet, targeted rate limits (auth, avatars, passwords, audit events; not vault upload volume), Zod + `safeText` validation, generic auth errors, HttpOnly cookies, Mongoose with validated ObjectIds, `X-MixEncryption-Client` on mutating `/api` calls, CSP on static host (`client/vercel.json`). |
 | **Web Crypto API (W3C)** | Native `crypto.subtle` in React: AES-GCM, RSA-OAEP, PBKDF2, CSPRNG. No `crypto-js` / `node-forge` for payloads. |
 | **MERN architecture** | React 18+ UI, Express REST, MongoDB Atlas for BSON envelopes and audit logs. |
 
@@ -243,6 +268,24 @@ Phase I also mentioned SHA-256 hashing in middleware. **GCM already authenticate
 
 Admin is **not** a global decrypt oracle.
 
+### 4.1 Application-layer controls (XSS, CSRF, injection)
+
+These are implemented in the prototype and documented in-app under **Documentation → Threat model**, **Authentication**, **API reference**, and **Deployment**.
+
+| Control | Purpose |
+|---|---|
+| **HttpOnly JWT cookie** | Session not readable by page scripts; reduces cookie theft via XSS |
+| **`X-MixEncryption-Client: 1`** on POST/PATCH/PUT/DELETE `/api/*` | Blocks naive cross-site form CSRF; only the SPA sets the header; foreign sites fail CORS |
+| **CORS allowlist** (`CORS_ORIGINS`) | Credentials and custom headers only from trusted UI origins |
+| **helmet** | OWASP-aligned HTTP headers on the API |
+| **Zod validators** | Auth, profile, admin, keys, payloads; base64 envelope fields; safe `fileName` / `mimeType` |
+| **`validateObjectIdParam`** | Rejects malformed MongoDB ids in `:id` routes (400 before query) |
+| **`safeText`** | Strips risky control and bidi characters from display names and metadata |
+| **React text rendering** | No `dangerouslySetInnerHTML` in UI; user strings escaped by default |
+| **CSP + frame deny** (`client/vercel.json`) | Defense in depth on the static React host |
+
+AES-GCM does **not** replace these. They address different threats than envelope confidentiality.
+
 ---
 
 ## 5. User flows
@@ -274,12 +317,14 @@ Registration sends a verification link (Nodemailer). You can sign in while unver
 
 **Encrypt (Workspace)**
 
-Text or file → optional deflate → AES-256-GCM + AAD → RSA wrap with **own** public key → show \(\Omega\) → `POST /api/payloads` → vault row (encrypted badge only).
+Text or file upload (max **12 MiB** plaintext, MongoDB document limit): images, video, audio, documents (PDF, Office, RTF, CSV), and code/data (JSON, XML, Markdown, common source extensions). Archives are not accepted. Flow: hybrid AEAD (AES-256-GCM or ChaCha20-Poly1305) + AAD → RSA wrap with **own** public key → envelope preview → `POST /api/payloads` (duplicate `fileName` → **409**).
 
 **Decrypt (Vault)**
 
-List own items → fetch \(\Omega\) → unwrap → GCM decrypt → inflate.  
-**Bit-flip demo:** flip one byte of \(E_d\) or \(IV\) locally → generic failure → `TAMPER_DETECTED`.
+Select one or more rows → **bulk decrypt** (progress modal) → fetch each \(\Omega\) → unwrap → AEAD decrypt in browser → results grid with preview (text/code textarea; image, video, audio inline where supported; PDF/Office download only) and per-file **Download**.  
+**Delete:** type-to-confirm (`delete envelope N` for one row; `delete X envelopes` or `delete all envelopes` for many) then delete progress modal.  
+**Bit-flip demo:** flip one byte of ciphertext locally on a single selection → generic failure → `TAMPER_DETECTED`.  
+**Limits:** max **12 MiB** plaintext per envelope (MongoDB document size); each vault **file name** unique per user. Archives (ZIP, etc.) are not accepted in Workspace upload.
 
 User B cannot `GET` user A’s payload (403).
 
@@ -310,9 +355,11 @@ Users  1 ──────── <  AuditLogs    userId (optional)
 **Payloads**
 
 - `ownerId` → Users
-- `ciphertext` (\(E_d\)), `iv`, `authTag` (\(T_a\)), `wrappedKey` (\(W_k\)) — base64
-- `metadata`: `{ fileName, mimeType, originalSize, compressedSize }` (embedded)
-- `createdAt`
+- `pipeline`: `hybrid-aes-gcm-rsa` | `hybrid-chacha-rsa`
+- `ciphertext` (\(E_d\)), `iv`, `authTag` (\(T_a\)), `wrappedKey` (\(W_k\)) — base64 strings
+- `metadata`: `{ fileName, mimeType, originalSize, compressedSize }` (embedded; `fileName` unique per owner)
+- `createdAt`, `updatedAt`
+- **Storage:** entire envelope is one document; **~12 MiB** max plaintext before base64 overhead exceeds MongoDB’s **16 MiB** per-document cap.
 
 **AuditLogs** (insert only; no update/delete routes)
 
@@ -459,9 +506,9 @@ Dark Tailwind shell.
 
 1. **Landing** — idea, 4-step pipeline, threat-model blurb.  
 2. **Sign in / Register** — real auth.  
-3. **Workspace** — text or drag-and-drop file, compress toggle, live steps, final \(\Omega\).  
-4. **Vault** — envelope list, decrypt, bit-flip button.  
-5. **Benchmarks** — Recharts for \(T_{\mathrm{total}}\) split, \(R_{size}\), MB/s on the **hybrid pipeline** (compress, AES-GCM, RSA wrap).  
+3. **Workspace** — text note or file upload (drag-and-drop, category filters), pipeline select, live steps, envelope preview, encrypt → `POST /api/payloads`.  
+4. **Vault** — multi-select, bulk decrypt with progress and results, bulk delete with type-to-confirm, bit-flip demo.  
+5. **Benchmarks** — Chart.js charts for hybrid \(T_{\mathrm{total}}\), segment split (optional DEFLATE, bulk AEAD, RSA wrap/unwrap), \(R_{size}\), and MB/s on a **payload ladder** or on **Vault envelopes** (up to 12 files, `hybridBenchmarks.js`).  
 6. **Crypto lab** — symmetric primitive comparison table; see §10.1.  
 7. **Documentation** — project write-up outline; see §10.2.  
 8. **Admin** — users + audit table.
@@ -473,7 +520,7 @@ Dark Tailwind shell.
 | Concern | Crypto lab | Workspace / Vault |
 |---|---|---|
 | Goal | Compare **symmetric** primitives on fixed random payloads | Store user data as hybrid envelope \(\Omega\) |
-| Algorithms | AES-GCM, ChaCha20-Poly1305, AES-CBC (labeled non-AEAD), plus **reference** rows for AES-CCM and 3DES when Web Crypto does not expose them | **Locked:** AES-256-GCM bulk + RSA-2048-OAEP wrap only |
+| Algorithms | AES-GCM, ChaCha20-Poly1305, AES-CBC (labeled non-AEAD), plus **reference** rows for AES-CCM and 3DES when Web Crypto does not expose them | **User picks:** AES-256-GCM + RSA-OAEP (default) or ChaCha20-Poly1305 + RSA-OAEP; not the lab’s symmetric-only modes |
 | Persistence | None; no `POST /api/payloads` | Envelopes in MongoDB |
 | Auth | Public route `/lab` (nav: Crypto lab) | Protected |
 
@@ -503,17 +550,17 @@ Dark Tailwind shell.
 | Auth | Public routes `/docs/:sectionSlug` (nav: Docs); sidebar + one URL per section | Not served in the UI |
 | Content | `DocumentationLayout`, `DocSectionPage`, `content/documentationSections.js` | Root `PROJECT.md` (developer spec) |
 
-**Phase I:** numbered outline cards with “pending” status. **Final:** replace placeholders with full section copy in the same React page (or split into section components under `components/docs/` if it grows).
+**Shipped:** section copy in `client/src/content/documentationContent.js` and routes under `/docs`, including Workspace / Vault user guide, **Pages** (every app route), payload limits, API notes, and **application security** (XSS, CSRF, injection: client header, Zod, CSP).
 
-**Sections:** Overview, Architecture, Cryptography, Authentication, User guide, API reference, Deployment, Evaluation and benchmarks, Threat model and limitations, Changelog.
+**Sections:** Overview, User guide (application flow), Architecture, Cryptography, Authentication (sessions + CSRF header), Pages, API reference, Deployment (CSP headers), Evaluation and benchmarks, Threat model (controls + limits), Changelog.
 
 ---
 
 ## 11. Implementation plan (4 weeks)
 
-Build **in this order**. Do not start Google OAuth. Do not add a server decrypt route.
+Build **in this order**. Optional Google OAuth is already in the repo; do not add a server decrypt route.
 
-### Week 1 — Phase I evidence (now)
+### Week 1 — Phase I evidence **(done)**
 
 **Goal:** real auth + clickable UI + ERD figure + screenshots.
 
@@ -525,7 +572,9 @@ Build **in this order**. Do not start Google OAuth. Do not add a server decrypt 
 6. Screenshot: landing, login, register, workspace, vault, benchmarks, crypto lab, docs, admin.  
 7. Draw the 3-collection diagram (Section 6) for the Phase I report.
 
-### Week 2 — Key ceremony + owner-only blobs
+**Status:** steps 1–6 shipped; ERD at `docs/erd-mixencryption.svg`. Payload model and crypto routes are Phase II.
+
+### Week 2 — Key ceremony + owner-only blobs **(start here)**
 
 1. Browser: generate RSA-OAEP-2048, PBKDF2 wrap/unwrap private key.  
 2. `POST /api/keys`, `GET /api/keys/me`. Unlock on login; wipe on logout.  

@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { hasUnsafeTextChars } = require('../utils/safeText');
 
 const usernameSchema = z
   .string()
@@ -15,7 +16,12 @@ const updateUserRoleSchema = z.object({
 });
 
 const updateUserSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required.').max(120),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name is required.')
+    .max(120)
+    .refine((value) => !hasUnsafeTextChars(value), 'Name contains invalid characters.'),
   username: usernameSchema,
   email: z.string().trim().toLowerCase().email('A valid email is required.'),
   role: z.enum(['user', 'admin']),

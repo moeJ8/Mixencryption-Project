@@ -115,7 +115,8 @@ async function login(req, res, next) {
       status: 'SUCCESS',
     });
 
-    return res.json({ user: user.toSafeJSON() });
+    const userForClient = await User.findById(user._id).select('+passwordHash');
+    return res.json({ user: userForClient.toSafeJSON() });
   } catch (err) {
     return next(err);
   }
@@ -139,7 +140,7 @@ async function logout(req, res, next) {
 }
 
 async function getMe(req, res) {
-  const user = await User.findById(req.user.id);
+  const user = await User.findById(req.user.id).select('+passwordHash');
   if (!user) {
     clearAuthCookie(res);
     return res.status(401).json({ message: 'Authentication required.' });

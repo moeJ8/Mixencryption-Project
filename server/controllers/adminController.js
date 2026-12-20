@@ -1,3 +1,4 @@
+const Payload = require('../models/Payload');
 const User = require('../models/User');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 const {
@@ -74,7 +75,13 @@ async function getUser(req, res, next) {
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    return res.json({ user: user.toSafeJSON() });
+    const vaultEnvelopeCount = await Payload.countDocuments({ ownerId: user._id });
+    return res.json({
+      user: {
+        ...user.toSafeJSON(),
+        vaultEnvelopeCount,
+      },
+    });
   } catch (err) {
     return next(err);
   }

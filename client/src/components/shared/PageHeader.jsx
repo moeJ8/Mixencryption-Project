@@ -12,7 +12,7 @@ export default function PageHeader({ title, description, eyebrow, actions }) {
             {title}
           </h1>
           {description ? (
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground 2xl:max-w-4xl">
               {description}
             </p>
           ) : null}

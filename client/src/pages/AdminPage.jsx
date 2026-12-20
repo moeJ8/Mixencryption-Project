@@ -17,7 +17,6 @@ import {
   TableRow,
 } from '../components/common/Table';
 import AdminEditUserModal from '../components/admin/AdminEditUserModal';
-import UpcomingFeatureBanner from '../components/shared/UpcomingFeatureBanner';
 import PageHeader from '../components/shared/PageHeader';
 import AuditLogTable from '../components/shared/AuditLogTable';
 import { useAuth } from '../context/AuthContext';
@@ -81,11 +80,8 @@ export default function AdminPage() {
       <PageHeader
         eyebrow="Administration"
         title="Dashboard"
-        description="Admin only: user directory and audit feed. No password hashes, wrapped keys, or plaintext."
+        description="Admin only: user directory and audit feed. Includes auth, key registration, encrypt-on-save, and client-reported decrypt and tamper events. No password hashes, wrapped keys, file names, or plaintext."
       />
-      <UpcomingFeatureBanner>
-        Crypto and payload events will appear in the audit log when those features ship.
-      </UpcomingFeatureBanner>
       <div className="grid gap-6">
         <Card title="Users">
           {actionError ? (

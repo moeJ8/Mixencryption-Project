@@ -25,11 +25,12 @@ export default function ScrollArea({
 
   return (
     <div
-      className={`me-scroll-area overflow-auto ${className}`.trim()}
+      className={`me-scroll-area ${className}`.trim()}
       style={style}
       tabIndex={0}
       role="region"
       aria-label={ariaLabel || 'Scrollable content'}
+      data-scroll-area=""
     >
       {children}
     </div>

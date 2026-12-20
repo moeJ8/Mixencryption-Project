@@ -38,6 +38,9 @@
     0 10px 28px color-mix(in srgb, var(--color-foreground) 7%, transparent);
   --shadow-elev-flyout: 0 8px 32px
     color-mix(in srgb, var(--color-foreground) 12%, transparent);
+
+  /* App shell width: grows on xl / 1080p+ / 2K viewports (see media queries below). */
+  --width-page-max: 72rem;
 }
 
 html:not(.dark) {
@@ -82,6 +85,8 @@ html:not(.dark) {
 
   --shadow-card: var(--shadow-elev-card);
   --shadow-flyout: var(--shadow-elev-flyout);
+
+  --max-width-page: var(--width-page-max);
 }
 
 html,
@@ -102,6 +107,54 @@ body {
   @apply antialiased;
 }
 
+/* Page shell: wider content on large and 2K displays (2560×1440). */
+@media (min-width: 80rem) {
+  :root {
+    --width-page-max: 80rem;
+  }
+}
+
+@media (min-width: 96rem) {
+  :root {
+    --width-page-max: 96rem;
+  }
+}
+
+@media (min-width: 120rem) {
+  :root {
+    --width-page-max: 112rem;
+  }
+}
+
+@media (min-width: 160rem) {
+  :root {
+    --width-page-max: 120rem;
+  }
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="option"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="option"]:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  label:has(input[type="checkbox"]:not(:disabled)),
+  label:has(input[type="radio"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  a[href] {
+    cursor: pointer;
+  }
+}
+
 /* Header dropdown panels (theme + user menu) */
 .dropdown-flyout {
   transform-origin: top right;
@@ -120,7 +173,11 @@ body {
 }
 
 .modal-backdrop {
-  background-color: color-mix(in srgb, var(--color-background) 78%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--color-background) 78%,
+    transparent
+  );
   backdrop-filter: blur(2px);
   opacity: 0;
   transition: opacity 0.38s ease-out;
@@ -158,7 +215,11 @@ body {
 @media (width < 40rem) {
   .modal-backdrop {
     backdrop-filter: none;
-    background-color: color-mix(in srgb, var(--color-background) 62%, transparent);
+    background-color: color-mix(
+      in srgb,
+      var(--color-background) 62%,
+      transparent
+    );
     transition: opacity 0.42s ease-out;
   }
 
@@ -348,30 +409,30 @@ body {
 
 /* Themed scrollbars (ScrollArea, tables) */
 .me-scroll-area {
+  overflow-x: hidden;
+  overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(
-      in srgb,
-      var(--color-primary) 55%,
-      var(--color-border)
-    )
-    var(--color-surface);
+  scrollbar-color: color-mix(in srgb, var(--color-primary) 72%, var(--color-foreground))
+    color-mix(in srgb, var(--color-border) 40%, var(--color-surface));
+  scrollbar-gutter: stable;
 }
 
 .me-scroll-area::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 
 .me-scroll-area::-webkit-scrollbar-track {
   margin: 4px;
-  background: var(--color-background);
+  background: color-mix(in srgb, var(--color-border) 40%, var(--color-surface));
   border-radius: 999px;
 }
 
 .me-scroll-area::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--color-border) 80%, var(--color-primary));
-  border: 2px solid var(--color-background);
+  background: color-mix(in srgb, var(--color-primary) 72%, var(--color-foreground));
+  border: 2px solid var(--color-surface);
   border-radius: 999px;
+  min-height: 2.5rem;
 }
 
 .me-scroll-area::-webkit-scrollbar-thumb:hover {
@@ -395,4 +456,95 @@ body {
 
 .avatar-upload-ring-pulse {
   animation: avatar-upload-ring-pulse 1s ease-in-out infinite;
+}
+
+@keyframes progress-bar-stripes {
+  from {
+    background-position: 1rem 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.progress-bar-fill-striped {
+  --progress-stripe-a: color-mix(in srgb, var(--color-foreground) 28%, var(--color-primary));
+  --progress-stripe-b: var(--color-primary);
+  background-color: var(--color-primary);
+  background-image: linear-gradient(
+    -45deg,
+    var(--progress-stripe-a) 25%,
+    var(--progress-stripe-b) 25%,
+    var(--progress-stripe-b) 50%,
+    var(--progress-stripe-a) 50%,
+    var(--progress-stripe-a) 75%,
+    var(--progress-stripe-b) 75%,
+    var(--progress-stripe-b)
+  );
+  background-size: 1rem 1rem;
+  background-repeat: repeat;
+}
+
+.progress-bar-fill-animated {
+  animation: progress-bar-stripes 0.65s linear infinite;
+  will-change: background-position;
+}
+
+.progress-bar-track:has(.progress-bar-fill-striped) {
+  box-shadow: inset 0 1px 2px
+    color-mix(in srgb, var(--color-foreground) 8%, transparent);
+}
+
+/* Theme preset: circular reveal of the real page (View Transitions API) */
+@supports (view-transition-name: none) {
+  ::view-transition-group(root) {
+    animation-duration: 0.65s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.65s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-old(root) {
+    animation-name: theme-reveal-old-hold;
+    z-index: 1;
+  }
+
+  ::view-transition-new(root) {
+    animation-name: theme-reveal-new-expand;
+    z-index: 2;
+  }
+
+  @keyframes theme-reveal-new-expand {
+    from {
+      clip-path: circle(
+        0 at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%)
+      );
+    }
+    to {
+      clip-path: circle(
+        150vmax at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%)
+      );
+    }
+  }
+
+  @keyframes theme-reveal-old-hold {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
 }

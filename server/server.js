@@ -14,7 +14,13 @@ const { isGoogleOAuthEnabled } = require('./config/googleOAuth');
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const profileRoutes = require('./routes/profileRoutes');
+const keysRoutes = require('./routes/keysRoutes');
+const payloadRoutes = require('./routes/payloadRoutes');
 const errorHandler = require('./middleware/errorHandler');
+const {
+  requireApiClientHeader,
+  API_CLIENT_HEADER,
+} = require('./middleware/requireApiClientHeader');
 const { renderApiRootPage } = require('./utils/renderApiRootPage');
 
 function requireEnv(name) {
@@ -52,9 +58,12 @@ app.use(
       return callback(null, allowedOrigins.includes(origin));
     },
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Accept', API_CLIENT_HEADER],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   }),
 );
-app.use(express.json({ limit: '10mb' }));
+/** POST /api/payloads sends several base64 fields; ~4/3× plaintext plus JSON overhead (client max 12 MiB). */
+app.use(express.json({ limit: '52mb' }));
 app.use(cookieParser());
 app.use('/static', express.static(path.join(__dirname, 'public')));
 
@@ -77,9 +86,13 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.use('/api', requireApiClientHeader);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/users/me', profileRoutes);
+app.use('/api/keys', keysRoutes);
+app.use('/api/payloads', payloadRoutes);
 
 app.use(errorHandler);
 

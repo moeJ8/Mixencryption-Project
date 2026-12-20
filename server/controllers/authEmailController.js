@@ -97,7 +97,8 @@ async function forgotPassword(req, res, next) {
       return res.json(PASSWORD_RESET_GENERIC);
     }
 
-    if (user.authProvider === 'google') {
+    const userWithSecret = await User.findById(user._id).select('+passwordHash');
+    if (user.authProvider === 'google' && !userWithSecret?.passwordHash) {
       return res.json(PASSWORD_RESET_GENERIC);
     }
 
@@ -131,6 +132,8 @@ async function resetPassword(req, res, next) {
       });
     }
 
+    const hadCryptoKeys = Boolean(user.publicKeyPem);
+
     user.passwordHash = await bcrypt.hash(body.password, BCRYPT_ROUNDS);
     clearPasswordResetFields(user);
     await user.save();
@@ -142,7 +145,13 @@ async function resetPassword(req, res, next) {
       status: 'SUCCESS',
     });
 
-    return res.json({ message: 'Password updated. You can sign in now.' });
+    return res.json({
+      message: hadCryptoKeys
+        ? 'Password updated. Sign in with your new password, then re-wrap your encryption keys with your previous password if prompted.'
+        : 'Password updated. You can sign in now.',
+      hasCryptoKeys: hadCryptoKeys,
+      email: user.email,
+    });
   } catch (err) {
     return next(err);
   }

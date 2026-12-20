@@ -114,16 +114,17 @@ export function TableBody({ className = '', striped = false, children }) {
  * @param {boolean} [props.interactive]
  * @param {import('react').ReactNode} props.children
  */
-export function TableRow({ className = '', interactive = false, children }) {
+export function TableRow({ className = '', interactive = false, children, ...rest }) {
   return (
     <tr
       className={joinClasses(
         'transition-colors duration-150',
         interactive
-          ? 'border-l-2 border-l-transparent hover:border-l-primary hover:bg-surface'
+          ? 'cursor-pointer border-l-2 border-l-transparent hover:border-l-primary hover:bg-surface'
           : 'hover:bg-surface',
         className,
       )}
+      {...rest}
     >
       {children}
     </tr>
@@ -149,10 +150,12 @@ export function TableHead({
   children,
   align = 'left',
   caps = true,
+  ...rest
 }) {
   return (
     <th
       scope="col"
+      {...rest}
       className={joinClasses(
         'border-b border-border bg-surface px-3 py-2.5 text-[11px] font-semibold text-foreground',
         caps ? 'uppercase tracking-[0.06em]' : 'tracking-normal',

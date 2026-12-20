@@ -14,25 +14,17 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useServerPagination } from '../hooks/useServerPagination';
 import { fetchAdminUser, fetchAdminUserActivity, removeAdminUserAvatar, uploadAdminUserAvatar } from '../services/adminService';
 import { resendVerificationEmail, fetchMyActivity } from '../services/authService';
-import { removeProfileAvatar, uploadProfileAvatar } from '../services/profileService';
+import {
+  fetchMyVaultSummary,
+  removeProfileAvatar,
+  uploadProfileAvatar,
+} from '../services/profileService';
 import { toastError, toastSuccess } from '../theme/toast';
 import { getUserAvatarUrl } from '../utils/userAvatar';
 import AvatarUploadProgressRing from '../components/profile/AvatarUploadProgressRing';
+import ProfileEditAccountModal from '../components/profile/ProfileEditAccountModal';
 
-function formatDate(value) {
-  if (!value) return 'N/A';
-  try {
-    return new Date(value).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  } catch {
-    return 'N/A';
-  }
-}
-
-function formatMemberSince(value) {
+function formatMemberSinceShort(value) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
@@ -40,6 +32,49 @@ function formatMemberSince(value) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const year = date.getFullYear();
   return `${day}/${month}/${year}`;
+}
+
+function formatAuthProvider(provider) {
+  if (provider === 'google') return 'Google';
+  if (provider === 'local') return 'Email and password';
+  return provider || 'Unknown';
+}
+
+function formatAuthProviderShort(provider) {
+  if (provider === 'google') return 'Google';
+  if (provider === 'local') return 'Email';
+  return formatAuthProvider(provider);
+}
+
+function formatVaultEnvelopeCount(count, loading) {
+  if (loading) return 'Loading…';
+  if (count == null) return '—';
+  if (count === 0) return 'No envelopes';
+  if (count === 1) return '1 envelope';
+  return `${count} envelopes`;
+}
+
+/** @param {{ label: string, children: import('react').ReactNode, className?: string }} props */
+function ProfileStatTile({ label, children, className = '' }) {
+  return (
+    <div
+      className={`flex min-h-16 flex-col justify-center rounded-xl border border-border bg-surface px-4 py-3 ${className}`}
+    >
+      <p className="text-xs font-medium tracking-wide text-subtle-foreground uppercase">
+        {label}
+      </p>
+      <div className="mt-1 text-sm font-medium leading-snug text-foreground">{children}</div>
+    </div>
+  );
+}
+
+/** Same as ProfileStatTile; kept for Vite HMR after the table-row layout was removed. */
+function ProfileInfoRow({ label, children, className = '' }) {
+  return (
+    <ProfileStatTile label={label} className={className}>
+      {children}
+    </ProfileStatTile>
+  );
 }
 
 function VerificationBadge({ verified }) {
@@ -71,9 +106,12 @@ export default function ProfilePage() {
   const [avatarRemoving, setAvatarRemoving] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [adminEditOpen, setAdminEditOpen] = useState(false);
+  const [editAccountOpen, setEditAccountOpen] = useState(false);
   const [viewedUser, setViewedUser] = useState(null);
   const [profileLoadError, setProfileLoadError] = useState('');
   const [profileLoading, setProfileLoading] = useState(false);
+  const [vaultEnvelopeCount, setVaultEnvelopeCount] = useState(null);
+  const [vaultCountLoading, setVaultCountLoading] = useState(false);
 
   const isOwnProfile = !routeUserId || routeUserId === sessionUser?.id;
   const isAdminView = Boolean(routeUserId && !isOwnProfile && sessionUser?.role === 'admin');
@@ -123,12 +161,46 @@ export default function ProfilePage() {
     };
   }, [isOwnProfile, routeUserId]);
 
+  useEffect(() => {
+    if (!isOwnProfile || !sessionUser?.id) {
+      setVaultEnvelopeCount(null);
+      setVaultCountLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setVaultCountLoading(true);
+    fetchMyVaultSummary()
+      .then((data) => {
+        if (!cancelled) setVaultEnvelopeCount(data.vaultEnvelopeCount ?? 0);
+      })
+      .catch(() => {
+        if (!cancelled) setVaultEnvelopeCount(null);
+      })
+      .finally(() => {
+        if (!cancelled) setVaultCountLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwnProfile, sessionUser?.id]);
+
   if (routeUserId && routeUserId !== sessionUser?.id && sessionUser?.role !== 'admin') {
     return <Navigate to="/profile" replace />;
   }
 
   const profileUser = isOwnProfile ? sessionUser : viewedUser;
   const hasCustomPhoto = Boolean(profileUser?.profileImageUrl);
+  const displayedVaultCount = isOwnProfile
+    ? vaultEnvelopeCount
+    : viewedUser?.vaultEnvelopeCount;
+  const vaultCountBusy = isOwnProfile && vaultCountLoading;
+  const showCryptoSetupHints = isOwnProfile;
+  const showVerificationAlert = isOwnProfile && !profileUser?.isEmailVerified;
+  const showEncryptionSetupAlert =
+    showCryptoSetupHints &&
+    (!profileUser?.hasAccountPassword || !profileUser?.hasCryptoKeys);
 
   if (profileLoading) {
     return (
@@ -288,6 +360,16 @@ export default function ProfilePage() {
     activity.goToPage(activity.page);
   }
 
+  async function handleOwnProfileSaved() {
+    await refreshUser();
+    setEditAccountOpen(false);
+    activity.invalidate();
+    activity.goToPage(activity.page);
+    fetchMyVaultSummary()
+      .then((data) => setVaultEnvelopeCount(data.vaultEnvelopeCount ?? 0))
+      .catch(() => {});
+  }
+
   return (
     <>
       {canManagePhoto ? (
@@ -356,6 +438,10 @@ export default function ProfilePage() {
             <Button type="button" variant="secondary" onClick={() => setAdminEditOpen(true)}>
               Edit user
             </Button>
+          ) : isOwnProfile ? (
+            <Button type="button" variant="secondary" onClick={() => setEditAccountOpen(true)}>
+              Edit account
+            </Button>
           ) : null
         }
       />
@@ -372,131 +458,205 @@ export default function ProfilePage() {
         onClose={() => setAdminEditOpen(false)}
         onSaved={handleAdminUserSaved}
       />
-      <div className="grid gap-6 md:grid-cols-[minmax(0,16rem)_1fr]">
-        <Card className="flex h-full flex-col p-0 sm:p-0">
-          <div className="flex flex-1 flex-col items-center px-4 pt-4 pb-8 text-center sm:px-6 sm:pt-6">
-            <div className="relative flex size-32 items-center justify-center">
-              {canManagePhoto && avatarUploading ? (
-                <AvatarUploadProgressRing
-                  progress={avatarUploadProgress}
-                  processing={avatarProcessing}
-                />
+      <ProfileEditAccountModal
+        open={editAccountOpen}
+        user={sessionUser}
+        onClose={() => setEditAccountOpen(false)}
+        onSaved={() => handleOwnProfileSaved()}
+      />
+      <Card title="Account information">
+        {showVerificationAlert ? (
+          <Alert variant="warning" title="Your email is not verified" className="mb-4">
+            <p>Open the link we sent to {profileUser?.email}, or resend it below.</p>
+            {resendFeedback ? (
+              <Alert variant={resendFeedback.variant} className="mt-2">
+                {resendFeedback.message}
+              </Alert>
+            ) : null}
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3"
+              disabled={resending}
+              onClick={handleResend}
+            >
+              {resending ? 'Sending…' : 'Resend verification email'}
+            </Button>
+          </Alert>
+        ) : null}
+
+        {showEncryptionSetupAlert ? (
+          <Alert variant="info" title="Encryption setup" className="mb-4">
+            <ul className="list-disc space-y-1 ps-4 text-sm">
+              {!profileUser?.hasAccountPassword ? (
+                <li>
+                  Set an account password when you open Workspace, Vault, or Benchmarks (required
+                  to unlock your RSA keys).
+                </li>
               ) : null}
-              {canManagePhoto ? (
-                <button
-                  type="button"
-                  className="group relative size-24 cursor-pointer rounded-full transition-transform duration-200 ease-out hover:scale-105 active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
-                  onClick={handleAvatarClick}
-                  disabled={avatarUploading || avatarRemoving}
-                  aria-busy={avatarUploading || undefined}
-                  aria-label={
+              {!profileUser?.hasCryptoKeys ? (
+                <li>Register RSA keys by encrypting and saving your first item in Workspace.</li>
+              ) : null}
+            </ul>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link to="/workspace">
+                <Button type="button" variant="primary" size="sm">
+                  Open Workspace
+                </Button>
+              </Link>
+              {profileUser?.hasCryptoKeys ? (
+                <Link to="/vault">
+                  <Button type="button" variant="secondary" size="sm">
+                    Open Vault
+                  </Button>
+                </Link>
+              ) : null}
+            </div>
+          </Alert>
+        ) : null}
+
+        <div
+          className={`flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-5 ${
+            showVerificationAlert || showEncryptionSetupAlert
+              ? 'border-t border-border pt-5'
+              : ''
+          }`}
+        >
+          <div
+            className={`relative flex shrink-0 items-center justify-center ${
+              avatarUploading ? 'size-32' : ''
+            }`}
+          >
+            {canManagePhoto && avatarUploading ? (
+              <AvatarUploadProgressRing
+                progress={avatarUploadProgress}
+                processing={avatarProcessing}
+              />
+            ) : null}
+            {canManagePhoto ? (
+              <button
+                type="button"
+                className="group relative size-24 cursor-pointer rounded-full transition-transform duration-200 ease-out hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-60"
+                onClick={handleAvatarClick}
+                disabled={avatarUploading || avatarRemoving}
+                aria-busy={avatarUploading || undefined}
+                aria-label={
+                  avatarUploading
+                    ? `Uploading profile photo, ${avatarUploadProgress} percent`
+                    : hasCustomPhoto
+                      ? 'Manage profile photo'
+                      : 'Upload profile photo'
+                }
+              >
+                <img
+                  src={getUserAvatarUrl(profileUser)}
+                  alt=""
+                  className={`size-24 rounded-full border object-cover transition duration-200 ${
                     avatarUploading
-                      ? `Uploading profile photo, ${avatarUploadProgress} percent`
-                      : hasCustomPhoto
-                        ? 'Manage profile photo'
-                        : 'Upload profile photo'
-                  }
-                >
-                  <img
-                    src={getUserAvatarUrl(profileUser)}
-                    alt=""
-                    className={`size-24 rounded-full border object-cover transition duration-200 ${
-                      avatarUploading
-                        ? 'border-primary/40 brightness-95 saturate-90'
-                        : 'border-border group-hover:border-primary/60 group-hover:brightness-[0.82] group-focus-visible:border-primary/60 group-focus-visible:brightness-[0.82]'
-                    }`}
-                    width={96}
-                    height={96}
-                    referrerPolicy="no-referrer"
-                  />
-                  {!avatarUploading ? (
-                    <span
-                      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-full bg-primary/25 opacity-0 ring-2 ring-inset ring-primary/0 transition-all duration-200 group-hover:opacity-100 group-hover:ring-primary/40 group-focus-visible:opacity-100 group-focus-visible:ring-primary/40"
-                      aria-hidden
-                    >
-                      <Camera
-                        className="size-7 text-foreground drop-shadow-sm transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110"
-                        strokeWidth={1.75}
-                      />
-                      <span className="text-[10px] font-medium uppercase tracking-wide text-foreground drop-shadow-sm">
-                        Edit
-                      </span>
+                      ? 'border-primary/40 brightness-95 saturate-90'
+                      : 'border-border group-hover:border-primary/60 group-hover:brightness-[0.88]'
+                  }`}
+                  width={96}
+                  height={96}
+                  referrerPolicy="no-referrer"
+                />
+                {!avatarUploading ? (
+                  <span
+                    className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-full bg-primary/25 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    aria-hidden
+                  >
+                    <Camera className="size-6 text-foreground" strokeWidth={1.75} />
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-foreground">
+                      Edit
                     </span>
-                  ) : null}
-                </button>
-              ) : null}
-            </div>
-            <h2 className="mt-4 text-lg font-semibold text-foreground">{profileUser?.name}</h2>
-            <p className="text-sm text-muted-foreground">@{profileUser?.username}</p>
-            <div className="mt-3">
-              <VerificationBadge verified={profileUser?.isEmailVerified} />
-            </div>
+                  </span>
+                ) : null}
+              </button>
+            ) : (
+              <img
+                src={getUserAvatarUrl(profileUser)}
+                alt=""
+                className="size-24 rounded-full border border-border object-cover"
+                width={96}
+                height={96}
+                referrerPolicy="no-referrer"
+              />
+            )}
           </div>
-          <div className="mt-auto w-full border-t border-border px-4 py-4 text-center sm:px-6">
-            <p className="text-xs text-subtle-foreground">Member since</p>
-            <p className="mt-1 text-sm font-medium text-foreground">
-              {formatMemberSince(profileUser?.createdAt)}
+
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <h2 className="text-xl font-semibold text-foreground">{profileUser?.name}</h2>
+            <p className="mt-0.5 font-mono text-sm text-muted-foreground">@{profileUser?.username}</p>
+            <p className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm sm:justify-start">
+              <span className="break-all text-foreground">{profileUser?.email}</span>
+              <VerificationBadge verified={profileUser?.isEmailVerified} />
             </p>
           </div>
-        </Card>
+        </div>
 
-        <Card title="Account information">
-          {isOwnProfile && !profileUser?.isEmailVerified ? (
-            <Alert variant="warning" title="Your email is not verified" className="mb-6">
-              <p>Open the link we sent to {profileUser?.email}, or resend it below.</p>
-              {resendFeedback ? (
-                <Alert variant={resendFeedback.variant} className="mt-2">
-                  {resendFeedback.message}
-                </Alert>
-              ) : null}
-              <Button
-                type="button"
-                variant="secondary"
-                className="mt-3"
-                disabled={resending}
-                onClick={handleResend}
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <ProfileStatTile label="Role">
+            <span className="capitalize">{profileUser?.role}</span>
+          </ProfileStatTile>
+          <ProfileStatTile label="Sign-in">
+            <span title={formatAuthProvider(profileUser?.authProvider)}>
+              {formatAuthProviderShort(profileUser?.authProvider)}
+            </span>
+          </ProfileStatTile>
+          <ProfileStatTile label="Password">
+            <span
+              title={
+                profileUser?.hasAccountPassword
+                  ? 'Set (unlocks RSA keys)'
+                  : 'Not set (add via Workspace or Vault)'
+              }
+            >
+              {profileUser?.hasAccountPassword ? 'Set' : 'Not set'}
+            </span>
+          </ProfileStatTile>
+          <ProfileStatTile label="Keys">
+            {profileUser?.hasCryptoKeys ? (
+              'Registered'
+            ) : (
+              <span className="text-warning-foreground">Not set</span>
+            )}
+          </ProfileStatTile>
+          <ProfileStatTile label="Vault" className="col-span-2 sm:col-span-1 lg:col-span-1">
+            <span>{formatVaultEnvelopeCount(displayedVaultCount, vaultCountBusy)}</span>
+            {isOwnProfile && displayedVaultCount != null && displayedVaultCount > 0 ? (
+              <Link
+                to="/vault"
+                className="mt-1 block text-xs font-normal text-link hover:text-link-hover"
               >
-                {resending ? 'Sending…' : 'Resend verification email'}
-              </Button>
-            </Alert>
-          ) : null}
+                Open Vault
+              </Link>
+            ) : null}
+          </ProfileStatTile>
+          <ProfileStatTile label="Member since">
+            {formatMemberSinceShort(profileUser?.createdAt)}
+          </ProfileStatTile>
+        </div>
 
-          <dl className="space-y-3 text-sm">
-            <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:justify-between sm:items-center">
-              <dt className="text-subtle-foreground">Full name</dt>
-              <dd className="font-medium text-foreground">{profileUser?.name}</dd>
-            </div>
-            <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:justify-between">
-              <dt className="text-subtle-foreground">Username</dt>
-              <dd className="font-mono text-foreground">{profileUser?.username}</dd>
-            </div>
-            <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:justify-between">
-              <dt className="text-subtle-foreground">Email</dt>
-              <dd className="text-foreground">{profileUser?.email}</dd>
-            </div>
-            <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:justify-between sm:items-center">
-              <dt className="text-subtle-foreground">Email verified</dt>
-              <dd>
-                <VerificationBadge verified={profileUser?.isEmailVerified} />
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:justify-between">
-              <dt className="text-subtle-foreground">Role</dt>
-              <dd className="capitalize text-foreground">{profileUser?.role}</dd>
-            </div>
-            <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:justify-between">
-              <dt className="text-subtle-foreground">Crypto keys</dt>
-              <dd className="text-foreground">
-                {profileUser?.hasCryptoKeys ? 'Registered' : 'Not set yet'}
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1 sm:flex-row sm:justify-between">
-              <dt className="text-subtle-foreground">Member since</dt>
-              <dd className="text-foreground">{formatDate(profileUser?.createdAt)}</dd>
-            </div>
-          </dl>
-        </Card>
-      </div>
+        {isOwnProfile && profileUser?.hasCryptoKeys && profileUser?.isEmailVerified ? (
+          <div className="mt-5 flex flex-wrap justify-center gap-2 border-t border-border pt-4 sm:justify-start">
+            <Link to="/workspace">
+              <Button type="button" variant="secondary" size="sm">
+                Workspace
+              </Button>
+            </Link>
+            <Link to="/vault">
+              <Button type="button" variant="secondary" size="sm">
+                Vault
+              </Button>
+            </Link>
+            <Link to="/benchmarks">
+              <Button type="button" variant="secondary" size="sm">
+                Benchmarks
+              </Button>
+            </Link>
+          </div>
+        ) : null}
+      </Card>
 
       <Card title={isAdminView ? 'Activity' : 'Your activity'} className="mt-6">
         <p className="mb-4 text-sm text-muted-foreground">
