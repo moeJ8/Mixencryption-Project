@@ -94,6 +94,50 @@ function DetailsCell({ details }) {
 
 /**
  * @param {object} props
+ * @param {object} props.entry
+ * @param {boolean} props.showUser
+ */
+function AuditLogCard({ entry, showUser }) {
+  return (
+    <li className="rounded-xl border border-border bg-card p-3 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <TimeCell timestamp={entry.timestamp} />
+        <StatusBadge status={entry.status} />
+      </div>
+      {showUser ? (
+        <div className="mt-2 border-t border-border pt-2">
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-subtle-foreground">
+            User
+          </p>
+          <UserCell user={entry.user} />
+        </div>
+      ) : null}
+      <div className="mt-2 border-t border-border pt-2">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-subtle-foreground">
+          Action
+        </p>
+        <ActionCell action={entry.action} />
+      </div>
+      <div className="mt-2 border-t border-border pt-2">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-subtle-foreground">
+          IP
+        </p>
+        <p className="font-mono text-[11px] text-muted-foreground">
+          {entry.ipAddress || 'N/A'}
+        </p>
+      </div>
+      <div className="mt-2 border-t border-border pt-2">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-subtle-foreground">
+          Details
+        </p>
+        <DetailsCell details={entry.details} />
+      </div>
+    </li>
+  );
+}
+
+/**
+ * @param {object} props
  * @param {Array<{ id: string, timestamp: string, action: string, status: string, ipAddress?: string, details?: string, user?: object }>} props.items
  * @param {boolean} props.loading
  * @param {string} [props.error]
@@ -137,64 +181,91 @@ export default function AuditLogTable({
 
   const colCount = showUser ? 6 : 5;
 
+  const pagination =
+    onPageChange ? (
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={onPageChange}
+        onPrefetchPage={onPrefetchPage}
+        prefetchingPages={prefetchingPages}
+      />
+    ) : null;
+
   return (
-    <DataTable
-      minWidth="36rem"
-      maxBodyHeight="26rem"
-      scrollAriaLabel="Audit log entries"
-      bodyBusy={switching}
-      footer={
-        onPageChange ? (
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={onPageChange}
-            onPrefetchPage={onPrefetchPage}
-            prefetchingPages={prefetchingPages}
-          />
-        ) : null
-      }
-    >
-      <TableHeader sticky>
-        <TableRow className="hover:bg-transparent">
-          <TableHead>Time</TableHead>
-          {showUser ? <TableHead>User</TableHead> : null}
-          <TableHead>Action</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>IP</TableHead>
-          <TableHead>Details</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody striped>
-        {items.length === 0 ? (
-          <TableEmpty colSpan={colCount}>{emptyMessage}</TableEmpty>
-        ) : (
-          items.map((entry) => (
-            <TableRow key={entry.id} interactive>
-              <TableCell className="min-w-36">
-                <TimeCell timestamp={entry.timestamp} />
-              </TableCell>
-              {showUser ? (
-                <TableCell>
-                  <UserCell user={entry.user} />
-                </TableCell>
-              ) : null}
-              <TableCell className="min-w-40">
-                <ActionCell action={entry.action} />
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={entry.status} />
-              </TableCell>
-              <TableCell tone="mono" nowrap>
-                {entry.ipAddress || 'N/A'}
-              </TableCell>
-              <TableCell>
-                <DetailsCell details={entry.details} />
-              </TableCell>
+    <>
+      <div className="hidden md:block">
+        <DataTable
+          minWidth="36rem"
+          maxBodyHeight="26rem"
+          scrollAriaLabel="Audit log entries"
+          bodyBusy={switching}
+          footer={pagination}
+        >
+          <TableHeader sticky>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Time</TableHead>
+              {showUser ? <TableHead>User</TableHead> : null}
+              <TableHead>Action</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>IP</TableHead>
+              <TableHead>Details</TableHead>
             </TableRow>
-          ))
+          </TableHeader>
+          <TableBody striped>
+            {items.length === 0 ? (
+              <TableEmpty colSpan={colCount}>{emptyMessage}</TableEmpty>
+            ) : (
+              items.map((entry) => (
+                <TableRow key={entry.id} interactive>
+                  <TableCell className="min-w-36">
+                    <TimeCell timestamp={entry.timestamp} />
+                  </TableCell>
+                  {showUser ? (
+                    <TableCell>
+                      <UserCell user={entry.user} />
+                    </TableCell>
+                  ) : null}
+                  <TableCell className="min-w-40">
+                    <ActionCell action={entry.action} />
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={entry.status} />
+                  </TableCell>
+                  <TableCell tone="mono" nowrap>
+                    {entry.ipAddress || 'N/A'}
+                  </TableCell>
+                  <TableCell>
+                    <DetailsCell details={entry.details} />
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </DataTable>
+      </div>
+
+      <div
+        className={
+          switching
+            ? 'opacity-50 transition-opacity duration-150 md:hidden'
+            : 'md:hidden'
+        }
+        aria-busy={switching}
+      >
+        {items.length === 0 ? (
+          <p className="py-8 text-center text-xs text-muted-foreground">{emptyMessage}</p>
+        ) : (
+          <ul className="space-y-3">
+            {items.map((entry) => (
+              <AuditLogCard key={entry.id} entry={entry} showUser={showUser} />
+            ))}
+          </ul>
         )}
-      </TableBody>
-    </DataTable>
+        {pagination ? (
+          <div className="mt-3 border-t border-border pt-3">{pagination}</div>
+        ) : null}
+      </div>
+    </>
   );
 }
